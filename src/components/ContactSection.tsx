@@ -23,20 +23,21 @@ export function ContactSection() {
   const [senderName, setSenderName] = useState("");
   const [brief, setBrief] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "sent" | "error">("idle");
-  const [statusMessage, setStatusMessage] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedBrief, setCopiedBrief] = useState(false);
 
-  const formattedMessage = [
-    `Service Needed: ${selectedDiscipline}`,
-    `From: ${senderName.trim() || "Visitor"}`,
-    `Project Brief: ${brief.trim()}`,
+  const formattedBrief = [
+    `Discipline: ${selectedDiscipline}`,
+    `Name / Org: ${senderName.trim() || "Not provided"}`,
+    `Brief: ${brief.trim()}`,
   ].join("\n");
 
   const mailtoHref = `mailto:${encodeURIComponent(
     PROFILE_LINKS.email
   )}?subject=${encodeURIComponent(
-    `DanovaAnalytics Inquiry: ${selectedDiscipline}`
-  )}&body=${encodeURIComponent(formattedMessage)}`;
+    `DanovaAnalytics Inquiry — ${selectedDiscipline}`
+  )}&body=${encodeURIComponent(formattedBrief)}`;
 
   async function handleCopyEmail() {
     try {
@@ -48,72 +49,67 @@ export function ContactSection() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleCopyBrief() {
+    try {
+      await navigator.clipboard.writeText(formattedBrief);
+      setCopiedBrief(true);
+      setTimeout(() => setCopiedBrief(false), 2000);
+    } catch {
+      setCopiedBrief(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!brief.trim()) {
       setStatus("error");
-      setStatusMessage("Please add a quick project brief before sending.");
+      setFeedbackText("Please enter a quick project brief before sending.");
       return;
     }
 
     setStatus("submitting");
-    setStatusMessage("");
+    setFeedbackText("Submitting your inquiry...");
 
-    const endpoint = process.env.NEXT_PUBLIC_CONTACT_ENDPOINT;
+    try {
+      const response = await fetch("/api/inquiry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          discipline: selectedDiscipline,
+          name: senderName.trim(),
+          brief: brief.trim(),
+        }),
+      });
 
-    if (endpoint) {
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            discipline: selectedDiscipline,
-            name: senderName.trim() || "Anonymous Visitor",
-            brief: brief.trim(),
-            source: "danova-portfolio.vercel.app",
-          }),
-        });
+      const data = await response.json().catch(() => ({}));
 
-        if (!res.ok) {
-          throw new Error("Endpoint returned non-OK status");
-        }
-
-        setStatus("sent");
-        setStatusMessage(
-          "Your inquiry has been delivered! You can also launch your email app below if you want a direct copy in your Sent folder."
-        );
-        return;
-      } catch {
+      if (!response.ok || data?.ok === false) {
         setStatus("error");
-        setStatusMessage(
-          "Could not reach the form server right now. Use the direct email button below to send it straight to DanovaAnalytics."
+        setFeedbackText(
+          data?.error || "Could not submit your brief. You can copy it or open your email app below."
         );
         return;
       }
-    }
 
-    // No external backend configured: open mailto and display immediate on-page confirmation
-    try {
-      window.location.href = mailtoHref;
+      setStatus("sent");
+      setFeedbackText(
+        `Inquiry logged for ${selectedDiscipline}. Copy the formatted brief or open your email app below to send directly to ${PROFILE_LINKS.email}.`
+      );
     } catch {
-      // Ignore if popup/mailto is blocked by browser
+      setStatus("error");
+      setFeedbackText(
+        "Network error while submitting. Use Copy Brief or Open Email App below."
+      );
     }
-
-    setStatus("sent");
-    setStatusMessage(
-      `Inquiry prepared for ${PROFILE_LINKS.email}. If your mail app didn't open automatically, click "Open Email App" below.`
-    );
   }
 
-  function handleResetForm() {
+  function handleReset() {
     setSenderName("");
     setBrief("");
     setStatus("idle");
-    setStatusMessage("");
+    setFeedbackText("");
+    setCopiedBrief(false);
   }
 
   return (
@@ -123,7 +119,6 @@ export function ContactSection() {
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-14">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 items-start">
-          {/* Left Column: Direct Contact & Social Links */}
           <div className="lg:col-span-5 space-y-6">
             <span className="inline-block rounded-lg bg-emerald-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
               Work With DanovaAnalytics
@@ -153,7 +148,7 @@ export function ContactSection() {
                 <button
                   type="button"
                   onClick={handleCopyEmail}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 transition-colors"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 transition-colors cursor-pointer"
                 >
                   {copiedEmail ? (
                     <>
@@ -189,7 +184,6 @@ export function ContactSection() {
             </div>
           </div>
 
-          {/* Right Column: Interactive Inquiry Form with Immediate Feedback */}
           <div className="lg:col-span-7 rounded-3xl border-2 border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl">
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2.5">
@@ -204,7 +198,7 @@ export function ContactSection() {
                         key={discipline}
                         type="button"
                         onClick={() => setSelectedDiscipline(discipline)}
-                        className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all border ${
+                        className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all border cursor-pointer ${
                           active
                             ? "border-sky-400 bg-sky-500 text-slate-950 shadow-md"
                             : "border-slate-700 bg-slate-950 text-slate-200 hover:border-sky-500/60"
@@ -254,29 +248,38 @@ export function ContactSection() {
               {status !== "idle" && (
                 <div
                   role="status"
+                  aria-live="polite"
                   className={`rounded-2xl border p-4 text-xs sm:text-sm font-semibold space-y-3 ${
                     status === "sent"
-                      ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-200"
+                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-100"
                       : status === "error"
-                      ? "border-rose-500/50 bg-rose-500/10 text-rose-200"
-                      : "border-sky-500/50 bg-sky-500/10 text-sky-200"
+                      ? "border-rose-500/60 bg-rose-500/15 text-rose-100"
+                      : "border-sky-500/60 bg-sky-500/15 text-sky-100"
                   }`}
                 >
-                  <p>{statusMessage}</p>
+                  <p>{feedbackText}</p>
                   {status === "sent" && (
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCopyBrief}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300 transition-colors cursor-pointer"
+                      >
+                        <CopyIcon className="h-3.5 w-3.5" />
+                        <span>{copiedBrief ? "Brief Copied!" : "Copy Brief"}</span>
+                      </button>
                       <a
                         href={mailtoHref}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300 transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-slate-950 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-slate-900 transition-colors"
                       >
                         <span>Open Email App</span>
                       </a>
                       <button
                         type="button"
-                        onClick={handleResetForm}
-                        className="rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 transition-colors"
+                        onClick={handleReset}
+                        className="rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 transition-colors cursor-pointer"
                       >
-                        New Inquiry
+                        Reset
                       </button>
                     </div>
                   )}
