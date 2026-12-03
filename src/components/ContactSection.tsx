@@ -21,21 +21,22 @@ const DISCIPLINES = [
 export function ContactSection() {
   const [selectedDiscipline, setSelectedDiscipline] = useState(DISCIPLINES[0]);
   const [senderName, setSenderName] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
   const [brief, setBrief] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "sent" | "error">("idle");
   const [feedbackText, setFeedbackText] = useState("");
   const [copiedEmail, setCopiedEmail] = useState(false);
-  const [copiedBrief, setCopiedBrief] = useState(false);
 
   const formattedBrief = [
     `Discipline: ${selectedDiscipline}`,
-    `Name / Org: ${senderName.trim() || "Not provided"}`,
-    `Brief: ${brief.trim()}`,
+    `From: ${senderName.trim() || "Not provided"}`,
+    `Reply Email: ${senderEmail.trim() || "Not provided"}`,
+    `Project Brief: ${brief.trim()}`,
   ].join("\n");
 
-  const mailtoHref = `mailto:${encodeURIComponent(
+  const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
     PROFILE_LINKS.email
-  )}?subject=${encodeURIComponent(
+  )}&su=${encodeURIComponent(
     `DanovaAnalytics Inquiry — ${selectedDiscipline}`
   )}&body=${encodeURIComponent(formattedBrief)}`;
 
@@ -49,18 +50,14 @@ export function ContactSection() {
     }
   }
 
-  async function handleCopyBrief() {
-    try {
-      await navigator.clipboard.writeText(formattedBrief);
-      setCopiedBrief(true);
-      setTimeout(() => setCopiedBrief(false), 2000);
-    } catch {
-      setCopiedBrief(false);
-    }
-  }
-
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
+    if (!senderEmail.trim() || !senderEmail.includes("@")) {
+      setStatus("error");
+      setFeedbackText("Please enter a valid email address so I can reply to you.");
+      return;
+    }
 
     if (!brief.trim()) {
       setStatus("error");
@@ -69,47 +66,53 @@ export function ContactSection() {
     }
 
     setStatus("submitting");
-    setFeedbackText("Submitting your inquiry...");
+    setFeedbackText("Sending your inquiry directly to DanovaAnalytics...");
 
     try {
-      const response = await fetch("/api/inquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          discipline: selectedDiscipline,
-          name: senderName.trim(),
-          brief: brief.trim(),
-        }),
-      });
+      const response = await fetch(
+        `https://formsubmit.co/ajax/${encodeURIComponent(PROFILE_LINKS.email)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            _subject: `New DanovaAnalytics Inquiry: ${selectedDiscipline}`,
+            _replyto: senderEmail.trim(),
+            _template: "table",
+            Discipline: selectedDiscipline,
+            Name: senderName.trim() || "Website Visitor",
+            Email: senderEmail.trim(),
+            Brief: brief.trim(),
+          }),
+        }
+      );
 
       const data = await response.json().catch(() => ({}));
 
-      if (!response.ok || data?.ok === false) {
-        setStatus("error");
-        setFeedbackText(
-          data?.error || "Could not submit your brief. You can copy it or open your email app below."
-        );
-        return;
+      if (!response.ok || data?.success === "false") {
+        throw new Error(data?.message || "Submission failed");
       }
 
       setStatus("sent");
       setFeedbackText(
-        `Inquiry logged for ${selectedDiscipline}. Copy the formatted brief or open your email app below to send directly to ${PROFILE_LINKS.email}.`
+        `Sent! Your inquiry has been dispatched to ${PROFILE_LINKS.email}. I will reply to ${senderEmail.trim()} shortly.`
       );
     } catch {
       setStatus("error");
       setFeedbackText(
-        "Network error while submitting. Use Copy Brief or Open Email App below."
+        "Direct delivery hit a temporary network block. Click 'Send via Gmail' below to send it in one click."
       );
     }
   }
 
   function handleReset() {
     setSenderName("");
+    setSenderEmail("");
     setBrief("");
     setStatus("idle");
     setFeedbackText("");
-    setCopiedBrief(false);
   }
 
   return (
@@ -119,6 +122,7 @@ export function ContactSection() {
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-14">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 items-start">
+          {/* Left Column */}
           <div className="lg:col-span-5 space-y-6">
             <span className="inline-block rounded-lg bg-emerald-500/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
               Work With DanovaAnalytics
@@ -139,7 +143,9 @@ export function ContactSection() {
                     Direct Email
                   </span>
                   <a
-                    href={`mailto:${PROFILE_LINKS.email}`}
+                    href={gmailComposeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="block truncate text-sm font-bold text-sky-400 hover:underline"
                   >
                     {PROFILE_LINKS.email}
@@ -184,8 +190,9 @@ export function ContactSection() {
             </div>
           </div>
 
+          {/* Right Column: Inquiry Form */}
           <div className="lg:col-span-7 rounded-3xl border-2 border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl">
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2.5">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-sky-400">
                   1. Select Discipline
@@ -211,21 +218,41 @@ export function ContactSection() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label
-                  htmlFor="inquiry-name"
-                  className="block text-xs font-extrabold uppercase tracking-wider text-sky-400"
-                >
-                  2. Your Name or Organization
-                </label>
-                <input
-                  id="inquiry-name"
-                  type="text"
-                  value={senderName}
-                  onChange={(e) => setSenderName(e.target.value)}
-                  placeholder="e.g. Luxe by RiRi / Tech4Dev Hiring Team"
-                  className="w-full rounded-xl border-2 border-slate-700 bg-slate-950 px-4 py-3 text-sm font-medium text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="inquiry-name"
+                    className="block text-xs font-extrabold uppercase tracking-wider text-sky-400"
+                  >
+                    2. Your Name or Organization
+                  </label>
+                  <input
+                    id="inquiry-name"
+                    type="text"
+                    value={senderName}
+                    onChange={(e) => setSenderName(e.target.value)}
+                    placeholder="e.g. Luxe by RiRi"
+                    className="w-full rounded-xl border-2 border-slate-700 bg-slate-950 px-4 py-3 text-sm font-medium text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor="inquiry-email"
+                    className="block text-xs font-extrabold uppercase tracking-wider text-sky-400"
+                  >
+                    3. Your Email Address *
+                  </label>
+                  <input
+                    id="inquiry-email"
+                    type="email"
+                    required
+                    value={senderEmail}
+                    onChange={(e) => setSenderEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl border-2 border-slate-700 bg-slate-950 px-4 py-3 text-sm font-medium text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -233,11 +260,12 @@ export function ContactSection() {
                   htmlFor="inquiry-brief"
                   className="block text-xs font-extrabold uppercase tracking-wider text-sky-400"
                 >
-                  3. Quick Project Brief
+                  4. Quick Project Brief *
                 </label>
                 <textarea
                   id="inquiry-brief"
                   rows={4}
+                  required
                   value={brief}
                   onChange={(e) => setBrief(e.target.value)}
                   placeholder="Tell me what you want to automate, analyze, build, or design..."
@@ -258,46 +286,51 @@ export function ContactSection() {
                   }`}
                 >
                   <p>{feedbackText}</p>
-                  {status === "sent" && (
-                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleCopyBrief}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300 transition-colors cursor-pointer"
-                      >
-                        <CopyIcon className="h-3.5 w-3.5" />
-                        <span>{copiedBrief ? "Brief Copied!" : "Copy Brief"}</span>
-                      </button>
-                      <a
-                        href={mailtoHref}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-slate-950 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-slate-900 transition-colors"
-                      >
-                        <span>Open Email App</span>
-                      </a>
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <a
+                      href={gmailComposeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300 transition-colors"
+                    >
+                      <span>Send via Gmail</span>
+                    </a>
+                    {status === "sent" && (
                       <button
                         type="button"
                         onClick={handleReset}
                         className="rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-bold text-slate-200 hover:border-sky-400 transition-colors cursor-pointer"
                       >
-                        Reset
+                        Send Another Inquiry
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={status === "submitting"}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
-              >
-                <SendIcon className="h-4 w-4" />
-                <span>
-                  {status === "submitting"
-                    ? "Sending..."
-                    : "Send Inquiry to DanovaAnalytics"}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={status === "submitting"}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
+                >
+                  <SendIcon className="h-4 w-4" />
+                  <span>
+                    {status === "submitting"
+                      ? "Sending..."
+                      : "Send Inquiry to DanovaAnalytics"}
+                  </span>
+                </button>
+
+                <a
+                  href={gmailComposeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full sm:w-auto items-center justify-center rounded-xl border-2 border-slate-700 bg-slate-950 px-5 py-3 text-xs sm:text-sm font-bold text-slate-200 hover:border-sky-400 transition-colors"
+                >
+                  Compose in Gmail -&gt;
+                </a>
+              </div>
             </form>
           </div>
         </div>
