@@ -35,7 +35,7 @@ export const PROFILE_LINKS = {
   agensiCreatorHandle: "daniel-emmanuel",
   brandName: "DanovaAnalytics",
   location: "Jos, Plateau State, Nigeria",
-  email: "danovaanalytics@gmail.com",
+  email: "danovaanalytic@gmail.com",
 };
 
 export const PROJECTS: ProjectItem[] = [

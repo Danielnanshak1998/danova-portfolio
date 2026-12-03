@@ -69,29 +69,27 @@ export function ContactSection() {
     setFeedbackText("Sending your inquiry directly to DanovaAnalytics...");
 
     try {
-      const response = await fetch(
-        `https://formsubmit.co/ajax/${encodeURIComponent(PROFILE_LINKS.email)}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            _subject: `New DanovaAnalytics Inquiry: ${selectedDiscipline}`,
-            _replyto: senderEmail.trim(),
-            _template: "table",
-            Discipline: selectedDiscipline,
-            Name: senderName.trim() || "Website Visitor",
-            Email: senderEmail.trim(),
-            Brief: brief.trim(),
-          }),
-        }
-      );
+      const response = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          access_key: "aeb17a8c-d749-48b7-8b91-d8134ce3f33b",
+          subject: `New DanovaAnalytics Inquiry: ${selectedDiscipline}`,
+          from_name: senderName.trim() || "DanovaAnalytics Portfolio Visitor",
+          replyto: senderEmail.trim(),
+          Discipline: selectedDiscipline,
+          Name: senderName.trim() || "Website Visitor",
+          Email: senderEmail.trim(),
+          Brief: brief.trim(),
+        }),
+      });
 
       const data = await response.json().catch(() => ({}));
 
-      if (!response.ok || data?.success === "false") {
+      if (!response.ok || !data?.success) {
         throw new Error(data?.message || "Submission failed");
       }
 
